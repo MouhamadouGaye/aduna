@@ -1,0 +1,4 @@
+fast_ms = 150
+normal_ms = 200
+slow_ms = 250
+reduced_motion_supported = true

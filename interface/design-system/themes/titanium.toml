@@ -1,0 +1,15 @@
+name = "Titanium"
+id = "titanium"
+
+[colors]
+background = "#292B32"
+surface = "#555B65"
+surface_elevated = "#707782"
+text_primary = "#F5F6F7"
+text_secondary = "#D0D5DB"
+accent = "#C5CBD2"
+border = "#707782"
+success = "#78B99A"
+warning = "#E2C078"
+danger = "#E27C82"
+info = "#9DBBD8"

@@ -1,0 +1,15 @@
+name = "Obsidian"
+id = "obsidian"
+
+[colors]
+background = "#111827"
+surface = "#1F2937"
+surface_elevated = "#374151"
+text_primary = "#F8FAFC"
+text_secondary = "#CBD5E1"
+accent = "#38BDF8"
+border = "#374151"
+success = "#34D399"
+warning = "#FBBF24"
+danger = "#F87171"
+info = "#38BDF8"

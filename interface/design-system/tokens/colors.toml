@@ -1,0 +1,4 @@
+default_theme = "midnight"
+theme_mode = "automatic"
+day_start_hour = 7
+night_start_hour = 19

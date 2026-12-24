@@ -1,0 +1,15 @@
+name = "Graphite"
+id = "graphite"
+
+[colors]
+background = "#25282D"
+surface = "#41464D"
+surface_elevated = "#555B65"
+text_primary = "#F5F6F7"
+text_secondary = "#C5CBD2"
+accent = "#929AA5"
+border = "#555B65"
+success = "#64B58B"
+warning = "#DDB66B"
+danger = "#DC7777"
+info = "#9BB9D6"

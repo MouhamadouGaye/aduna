@@ -1,0 +1,15 @@
+name = "Burgundy"
+id = "burgundy"
+
+[colors]
+background = "#30212B"
+surface = "#573443"
+surface_elevated = "#704656"
+text_primary = "#F4EDEF"
+text_secondary = "#D9C3CC"
+accent = "#C28B9B"
+border = "#754B5B"
+success = "#82B39A"
+warning = "#E0B477"
+danger = "#E17B83"
+info = "#A4B7D1"

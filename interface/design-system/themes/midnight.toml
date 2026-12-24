@@ -1,0 +1,17 @@
+name = "Midnight"
+id = "midnight"
+default = true
+mode = "automatic"
+
+[colors]
+background = "#14243A"
+surface = "#203B5B"
+surface_elevated = "#294A6B"
+text_primary = "#F1F5F9"
+text_secondary = "#C0D3E5"
+accent = "#55B8D9"
+border = "#38546F"
+success = "#39A879"
+warning = "#E8B75A"
+danger = "#E16B70"
+info = "#55B8D9"

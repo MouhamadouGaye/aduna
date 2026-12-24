@@ -1,0 +1,5 @@
+family = "Inter"
+heading_weight = 600
+body_weight = 400
+medium_weight = 500
+mono_family = "monospace"

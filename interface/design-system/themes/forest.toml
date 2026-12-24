@@ -1,0 +1,15 @@
+name = "Forest"
+id = "forest"
+
+[colors]
+background = "#172C28"
+surface = "#29483C"
+surface_elevated = "#365B4B"
+text_primary = "#EFF3EA"
+text_secondary = "#C5D6C6"
+accent = "#A3B99A"
+border = "#456453"
+success = "#8BC49B"
+warning = "#E2BE75"
+danger = "#E17D79"
+info = "#86B8C6"

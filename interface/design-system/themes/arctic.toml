@@ -1,0 +1,15 @@
+name = "Arctic"
+id = "arctic"
+
+[colors]
+background = "#EAF0F5"
+surface = "#FFFFFF"
+surface_elevated = "#D4DFE9"
+text_primary = "#172B40"
+text_secondary = "#52677C"
+accent = "#3979B8"
+border = "#C4D1DD"
+success = "#25845C"
+warning = "#A96C12"
+danger = "#B83F49"
+info = "#3979B8"

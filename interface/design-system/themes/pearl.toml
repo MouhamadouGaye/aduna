@@ -1,0 +1,15 @@
+name = "Pearl"
+id = "pearl"
+
+[colors]
+background = "#F1EDE5"
+surface = "#FFFFFF"
+surface_elevated = "#DDD4C5"
+text_primary = "#292A29"
+text_secondary = "#6F685E"
+accent = "#8B765B"
+border = "#D4CABC"
+success = "#477B5C"
+warning = "#A66B22"
+danger = "#AE4E4E"
+info = "#657F9B"
