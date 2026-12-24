@@ -28,6 +28,30 @@ impl fmt::Display for ObjectId {
     }
 }
 
+/// Stable identifier for a relation between data objects.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RelationId(u128);
+
+impl RelationId {
+    /// Creates a relation identifier from its raw 128-bit representation.
+    #[must_use]
+    pub const fn from_u128(value: u128) -> Self {
+        Self(value)
+    }
+
+    /// Returns the raw 128-bit representation.
+    #[must_use]
+    pub const fn as_u128(self) -> u128 {
+        self.0
+    }
+}
+
+impl fmt::Display for RelationId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:032x}", self.0)
+    }
+}
+
 /// Identifier for a service endpoint.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ServiceId(u64);
@@ -109,8 +133,17 @@ mod tests {
     #[test]
     fn object_id_round_trips() {
         let id = ObjectId::from_u128(42);
+
         assert_eq!(id.as_u128(), 42);
         assert_eq!(id.to_string(), format!("{:032x}", 42));
+    }
+
+    #[test]
+    fn relation_id_round_trips() {
+        let id = RelationId::from_u128(123);
+
+        assert_eq!(id.as_u128(), 123);
+        assert_eq!(id.to_string(), format!("{:032x}", 123));
     }
 
     #[test]

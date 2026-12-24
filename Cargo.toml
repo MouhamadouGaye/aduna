@@ -1,12 +1,14 @@
 [workspace]
 resolver = "2"
-members = ["crates/aduna-types"]
+members = [
+    "crates/aduna-types",
+    "crates/aduna-data-core",
+]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "UNLICENSED"
-
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
