@@ -1,0 +1,9 @@
+[package]
+name = "aduna-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared, host-testable type primitives for ADUNA OS"
+
+[lints]
+workspace = true
