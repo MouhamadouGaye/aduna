@@ -365,3 +365,164 @@ fn compares_negative_integer_with_negative_fraction() {
 
     assert_eq!(QueryEngine::execute(&store, &query).len(), 1);
 }
+
+#[test]
+fn sorts_arrays_by_content() {
+    let mut store = store_with_numeric_value(Value::Array(vec![
+        Value::Integer(3),
+        Value::Integer(1),
+        Value::Integer(2),
+    ]));
+
+    let mut fields = BTreeMap::new();
+    fields.insert(
+        "age".to_owned(),
+        Value::Array(vec![Value::Integer(1), Value::Integer(2)]),
+    );
+
+    store.create_object(ObjectId::from_u128(2), fields).unwrap();
+
+    let query = Query::new().order_by("age", SortDirection::Ascending);
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![2, 1]);
+}
+
+#[test]
+fn sorts_maps_by_content() {
+    let mut store = DataStore::new();
+
+    for (id, value) in [(1, Value::Integer(20)), (2, Value::Integer(10))] {
+        let mut map = BTreeMap::new();
+        map.insert("score".to_owned(), value);
+
+        let mut fields = BTreeMap::new();
+        fields.insert("data".to_owned(), Value::Map(map));
+
+        store
+            .create_object(ObjectId::from_u128(id), fields)
+            .unwrap();
+    }
+
+    let query = Query::new().order_by("data", SortDirection::Ascending);
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![2, 1]);
+}
+
+#[test]
+fn sorts_different_value_types_by_type_rank() {
+    let mut store = DataStore::new();
+
+    let values = [
+        (1, Value::Text("text".to_owned())),
+        (2, Value::Null),
+        (3, Value::Boolean(false)),
+        (4, Value::Bytes(vec![1])),
+        (5, Value::Integer(10)),
+    ];
+
+    for (id, value) in values {
+        let mut fields = BTreeMap::new();
+        fields.insert("value".to_owned(), value);
+
+        store
+            .create_object(ObjectId::from_u128(id), fields)
+            .unwrap();
+    }
+
+    let query = Query::new().order_by("value", SortDirection::Ascending);
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![2, 3, 5, 1, 4]);
+}
+
+#[test]
+fn sorts_special_floats_ascending() {
+    let mut store = DataStore::new();
+
+    let values = [
+        (1, f64::NEG_INFINITY),
+        (2, -1.0),
+        (3, -0.0),
+        (4, 0.0),
+        (5, 1.0),
+        (6, f64::INFINITY),
+        (7, f64::NAN),
+        (8, f64::NAN),
+    ];
+
+    for (id, value) in values {
+        let mut fields = BTreeMap::new();
+        fields.insert("value".to_owned(), Value::Float(value));
+
+        store
+            .create_object(ObjectId::from_u128(id), fields)
+            .unwrap();
+    }
+
+    let query = Query::new().order_by("value", SortDirection::Ascending);
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![1, 2, 3, 4, 5, 6, 7, 8]);
+}
+
+#[test]
+fn sorts_special_floats_descending() {
+    let mut store = DataStore::new();
+
+    let values = [
+        (1, f64::NEG_INFINITY),
+        (2, -1.0),
+        (3, -0.0),
+        (4, 0.0),
+        (5, 1.0),
+        (6, f64::INFINITY),
+        (7, f64::NAN),
+        (8, f64::NAN),
+    ];
+
+    for (id, value) in values {
+        let mut fields = BTreeMap::new();
+        fields.insert("value".to_owned(), Value::Float(value));
+
+        store
+            .create_object(ObjectId::from_u128(id), fields)
+            .unwrap();
+    }
+
+    let query = Query::new().order_by("value", SortDirection::Descending);
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![7, 8, 6, 5, 3, 4, 2, 1]);
+}

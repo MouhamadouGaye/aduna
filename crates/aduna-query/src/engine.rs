@@ -178,9 +178,17 @@ fn compare_integer_float(integer: i64, float: f64) -> Option<Ordering> {
     }
 }
 
-/// Compares values for sorting.
+/// Compares values recursively for deterministic sorting.
+///
+/// Values are ordered by category, then by their contents.
+/// Integers and floats share the same numeric category.
+/// NaN values are considered equivalent and sort after other numbers.
 fn compare_sort_values(left: &Value, right: &Value) -> Ordering {
     match (left, right) {
+        (Value::Null, Value::Null) => Ordering::Equal,
+
+        (Value::Boolean(a), Value::Boolean(b)) => a.cmp(b),
+
         (Value::Integer(_) | Value::Float(_), Value::Integer(_) | Value::Float(_)) => {
             let left_is_nan = matches!(left, Value::Float(value) if value.is_nan());
             let right_is_nan = matches!(right, Value::Float(value) if value.is_nan());
@@ -194,12 +202,50 @@ fn compare_sort_values(left: &Value, right: &Value) -> Ordering {
         }
 
         (Value::Text(a), Value::Text(b)) => a.cmp(b),
-        (Value::Boolean(a), Value::Boolean(b)) => a.cmp(b),
-        (Value::Null, Value::Null) => Ordering::Equal,
+
         (Value::Bytes(a), Value::Bytes(b)) => a.cmp(b),
+
+        (Value::Array(a), Value::Array(b)) => compare_arrays(a, b),
+
+        (Value::Map(a), Value::Map(b)) => compare_maps(a, b),
 
         _ => value_type_rank(left).cmp(&value_type_rank(right)),
     }
+}
+
+/// Compares arrays lexicographically.
+fn compare_arrays(left: &[Value], right: &[Value]) -> Ordering {
+    for (left_value, right_value) in left.iter().zip(right.iter()) {
+        let ordering = compare_sort_values(left_value, right_value);
+
+        if ordering != Ordering::Equal {
+            return ordering;
+        }
+    }
+
+    left.len().cmp(&right.len())
+}
+
+/// Compares maps lexicographically by key, then by value.
+fn compare_maps(
+    left: &std::collections::BTreeMap<String, Value>,
+    right: &std::collections::BTreeMap<String, Value>,
+) -> Ordering {
+    for ((left_key, left_value), (right_key, right_value)) in left.iter().zip(right.iter()) {
+        let key_ordering = left_key.cmp(right_key);
+
+        if key_ordering != Ordering::Equal {
+            return key_ordering;
+        }
+
+        let value_ordering = compare_sort_values(left_value, right_value);
+
+        if value_ordering != Ordering::Equal {
+            return value_ordering;
+        }
+    }
+
+    left.len().cmp(&right.len())
 }
 
 /// Returns a stable type rank for values of different types.
