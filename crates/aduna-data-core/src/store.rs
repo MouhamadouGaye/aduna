@@ -154,6 +154,16 @@ impl DataStore {
         self.objects.is_empty() && self.relations.is_empty()
     }
 
+    /// Iterates over all stored objects.
+    pub fn iter_objects(&self) -> impl Iterator<Item = &DataObject> {
+        self.objects.iter()
+    }
+
+    /// Iterates over all stored relations.
+    pub fn iter_relations(&self) -> impl Iterator<Item = &DataRelation> {
+        self.relations.iter()
+    }
+
     pub(crate) fn objects_iter(&self) -> impl Iterator<Item = &crate::DataObject> {
         self.objects.iter()
     }
@@ -171,5 +181,27 @@ impl DataStore {
 
     pub(crate) fn restore_relation(&mut self, relation: crate::DataRelation) -> bool {
         self.relations.insert(relation)
+    }
+
+    /// Returns whether an outgoing relation exists between two objects.
+    #[must_use]
+    pub fn has_outgoing_relation(
+        &self,
+        source: ObjectId,
+        target: ObjectId,
+        kind: Option<&str>,
+    ) -> bool {
+        self.relations.has_outgoing_relation(source, target, kind)
+    }
+
+    /// Returns whether an incoming relation exists between two objects.
+    #[must_use]
+    pub fn has_incoming_relation(
+        &self,
+        source: ObjectId,
+        target: ObjectId,
+        kind: Option<&str>,
+    ) -> bool {
+        self.relations.has_incoming_relation(source, target, kind)
     }
 }

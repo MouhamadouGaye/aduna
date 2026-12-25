@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use aduna_data_core::{DataStore, Value};
 use aduna_types::{ObjectId, RelationId};
 
-use crate::{Filter, Query, QueryEngine, RelationDirection, RelationFilter};
+use crate::{Filter, Query, QueryEngine, RelationDirection, RelationFilter, SortDirection};
 
 fn store_with_numeric_value(value: Value) -> DataStore {
     let mut store = DataStore::new();
@@ -162,4 +162,159 @@ fn combines_field_and_relation_filters() {
 
     assert_eq!(result.len(), 1);
     assert_eq!(result.objects()[0].id(), ObjectId::from_u128(2));
+}
+
+fn store_with_ages() -> DataStore {
+    let mut store = DataStore::new();
+
+    let objects = [
+        (1, Some(40)),
+        (2, Some(20)),
+        (3, Some(30)),
+        (4, None),
+        (5, Some(10)),
+    ];
+
+    for (id, age) in objects {
+        let mut fields = BTreeMap::new();
+
+        if let Some(age) = age {
+            fields.insert("age".to_string(), Value::Integer(age));
+        }
+
+        store
+            .create_object(ObjectId::from_u128(id), fields)
+            .expect("object creation should succeed");
+    }
+
+    store
+}
+
+#[test]
+fn sorts_objects_ascending() {
+    let store = store_with_ages();
+
+    let query = Query::new().order_by("age", SortDirection::Ascending);
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![5, 2, 3, 1, 4]);
+}
+
+#[test]
+fn sorts_objects_descending() {
+    let store = store_with_ages();
+
+    let query = Query::new().order_by("age", SortDirection::Descending);
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![1, 3, 2, 5, 4]);
+}
+
+#[test]
+fn keeps_missing_fields_last_when_sorting() {
+    let store = store_with_ages();
+
+    for direction in [SortDirection::Ascending, SortDirection::Descending] {
+        let query = Query::new().order_by("age", direction);
+        let result = QueryEngine::execute(&store, &query);
+
+        assert_eq!(
+            result
+                .objects()
+                .last()
+                .expect("result should not be empty")
+                .id(),
+            ObjectId::from_u128(4)
+        );
+    }
+}
+
+#[test]
+fn applies_limit_to_sorted_results() {
+    let store = store_with_ages();
+
+    let query = Query::new()
+        .order_by("age", SortDirection::Ascending)
+        .limit(2);
+
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![5, 2]);
+}
+
+#[test]
+fn applies_offset_to_sorted_results() {
+    let store = store_with_ages();
+
+    let query = Query::new()
+        .order_by("age", SortDirection::Ascending)
+        .offset(2);
+
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![3, 1, 4]);
+}
+
+#[test]
+fn combines_sort_limit_and_offset() {
+    let store = store_with_ages();
+
+    let query = Query::new()
+        .order_by("age", SortDirection::Ascending)
+        .offset(1)
+        .limit(2);
+
+    let result = QueryEngine::execute(&store, &query);
+
+    let ids: Vec<u128> = result
+        .objects()
+        .iter()
+        .map(|object| object.id().as_u128())
+        .collect();
+
+    assert_eq!(ids, vec![2, 3]);
+}
+
+#[test]
+fn zero_limit_returns_no_results() {
+    let store = store_with_ages();
+
+    let query = Query::new().limit(0);
+    let result = QueryEngine::execute(&store, &query);
+
+    assert!(result.is_empty());
+}
+
+#[test]
+fn offset_beyond_result_count_returns_no_results() {
+    let store = store_with_ages();
+
+    let query = Query::new().offset(10);
+    let result = QueryEngine::execute(&store, &query);
+
+    assert!(result.is_empty());
 }

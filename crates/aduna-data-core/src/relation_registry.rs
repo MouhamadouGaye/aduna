@@ -1,6 +1,6 @@
 //! In-memory registry for native object relations.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use aduna_types::{ObjectId, RelationId};
 
@@ -10,18 +10,28 @@ use crate::{DataRelation, Value};
 #[derive(Debug, Default)]
 pub(crate) struct RelationRegistry {
     relations: BTreeMap<RelationId, DataRelation>,
+    incoming: BTreeMap<ObjectId, BTreeSet<RelationId>>,
+    outgoing: BTreeMap<ObjectId, BTreeSet<RelationId>>,
 }
 
 impl RelationRegistry {
-    /// Inserts a relation.
+    /// Inserts a relation and updates both secondary indexes.
     ///
     /// Returns false if its identifier already exists.
     pub(crate) fn insert(&mut self, relation: DataRelation) -> bool {
-        if self.relations.contains_key(&relation.id()) {
+        let id = relation.id();
+
+        if self.relations.contains_key(&id) {
             return false;
         }
 
-        self.relations.insert(relation.id(), relation);
+        let source = relation.source();
+        let target = relation.target();
+
+        self.relations.insert(id, relation);
+        self.outgoing.entry(source).or_default().insert(id);
+        self.incoming.entry(target).or_default().insert(id);
+
         true
     }
 
@@ -36,26 +46,87 @@ impl RelationRegistry {
         self.relations.get(&id)
     }
 
-    /// Removes a relation by identifier.
+    /// Removes a relation and updates both secondary indexes.
     pub(crate) fn remove(&mut self, id: RelationId) -> Option<DataRelation> {
-        self.relations.remove(&id)
+        let relation = self.relations.remove(&id)?;
+
+        Self::remove_index_entry(&mut self.outgoing, relation.source(), id);
+        Self::remove_index_entry(&mut self.incoming, relation.target(), id);
+
+        Some(relation)
+    }
+
+    fn remove_index_entry(
+        index: &mut BTreeMap<ObjectId, BTreeSet<RelationId>>,
+        object: ObjectId,
+        relation: RelationId,
+    ) {
+        let should_remove = if let Some(ids) = index.get_mut(&object) {
+            ids.remove(&relation);
+            ids.is_empty()
+        } else {
+            false
+        };
+
+        if should_remove {
+            index.remove(&object);
+        }
     }
 
     /// Returns whether an object participates in any relation.
     #[must_use]
     pub(crate) fn has_relations(&self, object: ObjectId) -> bool {
-        self.relations
-            .values()
-            .any(|relation| relation.source() == object || relation.target() == object)
+        self.outgoing.contains_key(&object) || self.incoming.contains_key(&object)
     }
 
     /// Returns all relations involving an object.
     #[must_use]
     pub(crate) fn for_object(&self, object: ObjectId) -> Vec<&DataRelation> {
-        self.relations
-            .values()
-            .filter(|relation| relation.source() == object || relation.target() == object)
+        let mut ids = BTreeSet::new();
+
+        if let Some(outgoing) = self.outgoing.get(&object) {
+            ids.extend(outgoing.iter().copied());
+        }
+
+        if let Some(incoming) = self.incoming.get(&object) {
+            ids.extend(incoming.iter().copied());
+        }
+
+        ids.into_iter()
+            .filter_map(|id| self.relations.get(&id))
             .collect()
+    }
+
+    pub(crate) fn has_outgoing_relation(
+        &self,
+        source: ObjectId,
+        target: ObjectId,
+        kind: Option<&str>,
+    ) -> bool {
+        self.outgoing.get(&source).is_some_and(|ids| {
+            ids.iter().any(|id| {
+                self.relations.get(id).is_some_and(|relation| {
+                    relation.target() == target
+                        && kind.is_none_or(|expected| relation.kind() == expected)
+                })
+            })
+        })
+    }
+
+    pub(crate) fn has_incoming_relation(
+        &self,
+        source: ObjectId,
+        target: ObjectId,
+        kind: Option<&str>,
+    ) -> bool {
+        self.incoming.get(&target).is_some_and(|ids| {
+            ids.iter().any(|id| {
+                self.relations.get(id).is_some_and(|relation| {
+                    relation.source() == source
+                        && kind.is_none_or(|expected| relation.kind() == expected)
+                })
+            })
+        })
     }
 
     /// Returns the number of registered relations.

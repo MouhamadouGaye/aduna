@@ -13,6 +13,7 @@ mod operator;
 mod query;
 mod relation_filter;
 mod result;
+mod sort;
 
 #[cfg(test)]
 mod tests;
@@ -23,3 +24,4 @@ pub use operator::Operator;
 pub use query::Query;
 pub use relation_filter::{RelationDirection, RelationFilter};
 pub use result::QueryResult;
+pub use sort::SortDirection;

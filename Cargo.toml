@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/aduna-types",
     "crates/aduna-data-core",
+    "crates/aduna-query",
 ]
 
 [workspace.package]

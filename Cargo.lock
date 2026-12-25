@@ -12,6 +12,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "aduna-query"
+version = "0.1.0"
+dependencies = [
+ "aduna-data-core",
+ "aduna-types",
+]
+
+[[package]]
 name = "aduna-types"
 version = "0.1.0"
 

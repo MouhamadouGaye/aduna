@@ -1,7 +1,7 @@
 //! Shared type primitives for the ADUNA OS project.
 //!
 //! This crate is deliberately host-testable and contains no kernel or hardware code.
-
+//aduna-os/crates/aduna-types/src/lib.rs
 use core::fmt;
 
 /// Stable identifier for an object managed by an ADUNA service.
