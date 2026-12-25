@@ -318,3 +318,50 @@ fn offset_beyond_result_count_returns_no_results() {
 
     assert!(result.is_empty());
 }
+
+#[test]
+fn compares_i64_max_below_f64_two_to_63() {
+    let store = store_with_numeric_value(Value::Integer(i64::MAX));
+
+    // 2^63 is representable as f64, but i64::MAX is strictly smaller.
+    let query = Query::new().filter(Filter::less_than(
+        "age",
+        Value::Float(9_223_372_036_854_775_808.0),
+    ));
+
+    assert_eq!(QueryEngine::execute(&store, &query).len(), 1);
+}
+
+#[test]
+fn compares_i64_min_equal_to_f64_minus_two_to_63() {
+    let store = store_with_numeric_value(Value::Integer(i64::MIN));
+    let boundary = Value::Float(-9_223_372_036_854_775_808.0);
+
+    let greater_query = Query::new().filter(Filter::greater_than("age", boundary.clone()));
+    let less_query = Query::new().filter(Filter::less_than("age", boundary));
+
+    assert_eq!(QueryEngine::execute(&store, &greater_query).len(), 0);
+    assert_eq!(QueryEngine::execute(&store, &less_query).len(), 0);
+}
+
+#[test]
+fn compares_i64_min_above_float_below_i64_range() {
+    let store = store_with_numeric_value(Value::Integer(i64::MIN));
+
+    // This value is strictly smaller than i64::MIN.
+    let query = Query::new().filter(Filter::greater_than(
+        "age",
+        Value::Float(-9_223_372_036_854_777_856.0),
+    ));
+
+    assert_eq!(QueryEngine::execute(&store, &query).len(), 1);
+}
+
+#[test]
+fn compares_negative_integer_with_negative_fraction() {
+    let store = store_with_numeric_value(Value::Integer(-1));
+
+    let query = Query::new().filter(Filter::greater_than("age", Value::Float(-1.5)));
+
+    assert_eq!(QueryEngine::execute(&store, &query).len(), 1);
+}

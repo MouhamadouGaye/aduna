@@ -1,7 +1,7 @@
 //! ADUNA DATA CORE.
 //!
 //! The native object data engine for ADUNA OS.
-///! This first implementation provides an in-memory object and relation store.
+//! This first implementation provides an in-memory object and relation store.
 mod object;
 mod persistence;
 mod registry;
