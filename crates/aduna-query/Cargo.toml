@@ -1,0 +1,13 @@
+[package]
+name = "aduna-query"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Query engine for ADUNA OS"
+
+[dependencies]
+aduna-data-core = { path = "../aduna-data-core" }
+aduna-types = { path = "../aduna-types" }
+
+[lints]
+workspace = true
