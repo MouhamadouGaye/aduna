@@ -657,4 +657,35 @@ mod tests {
 
         let _ = fs::remove_file(path);
     }
+
+    #[test]
+    fn rejects_an_object_with_zero_persisted_revision() {
+        let path = test_path("zero-revision");
+
+        let json = r#"
+    {
+        "format": "aduna-data-core",
+        "version": 1,
+        "objects": [
+            {
+                "id": "0000000000000000000000000000002a",
+                "revision": 0,
+                "fields": {}
+            }
+        ],
+        "relations": []
+    }
+    "#;
+
+        fs::write(&path, json).unwrap();
+
+        let result = DataStore::load_from_file(&path);
+
+        assert!(matches!(
+            result,
+            Err(PersistenceError::InvalidObjectRevision(_))
+        ));
+
+        let _ = fs::remove_file(path);
+    }
 }

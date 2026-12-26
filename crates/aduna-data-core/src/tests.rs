@@ -1,6 +1,7 @@
 #[cfg(test)]
 #[allow(clippy::module_inception)]
 mod tests {
+    use crate::object::DataObject;
     use aduna_types::{ObjectId, RelationId};
     use std::collections::BTreeMap;
 
@@ -62,6 +63,33 @@ mod tests {
             Some(&Value::Text("ADUNA OS".to_owned()))
         );
         assert_eq!(object.get("version"), None);
+    }
+
+    #[test]
+    fn rejects_updates_when_revision_is_at_maximum() {
+        let id = ObjectId::from_u128(42);
+        let initial_fields = sample_fields();
+
+        let object = DataObject::from_persisted(id, initial_fields.clone(), u64::MAX).unwrap();
+
+        let mut store = DataStore::new();
+        store.restore_object(object).unwrap();
+
+        let mut updated_fields = BTreeMap::new();
+        updated_fields.insert(
+            "name".to_owned(),
+            Value::Text("SHOULD NOT BE SAVED".to_owned()),
+        );
+
+        assert_eq!(
+            store.update_object(id, updated_fields),
+            Err(DataError::RevisionOverflow(id))
+        );
+
+        let object = store.get_object(id).unwrap();
+
+        assert_eq!(object.revision(), u64::MAX);
+        assert_eq!(object.fields(), &initial_fields);
     }
 
     #[test]
