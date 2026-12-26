@@ -352,6 +352,99 @@ mod tests {
     }
 
     #[test]
+    fn relation_indexes_preserve_other_relations_after_multiple_deletions() {
+        let mut store = DataStore::new();
+
+        let a = ObjectId::from_u128(1);
+        let b = ObjectId::from_u128(2);
+        let c = ObjectId::from_u128(3);
+
+        for id in [a, b, c] {
+            store.create_object(id, BTreeMap::new()).unwrap();
+        }
+
+        // Two relations share the same source and target but have different kinds.
+        store
+            .create_relation(
+                RelationId::from_u128(10),
+                a,
+                b,
+                "owns".to_owned(),
+                BTreeMap::new(),
+            )
+            .unwrap();
+
+        store
+            .create_relation(
+                RelationId::from_u128(11),
+                a,
+                b,
+                "follows".to_owned(),
+                BTreeMap::new(),
+            )
+            .unwrap();
+
+        // Additional relations share the same objects in the indexes.
+        store
+            .create_relation(
+                RelationId::from_u128(12),
+                a,
+                c,
+                "owns".to_owned(),
+                BTreeMap::new(),
+            )
+            .unwrap();
+
+        store
+            .create_relation(
+                RelationId::from_u128(13),
+                c,
+                b,
+                "owns".to_owned(),
+                BTreeMap::new(),
+            )
+            .unwrap();
+
+        assert_eq!(store.relations_for(a).len(), 3);
+        assert_eq!(store.relations_for(b).len(), 3);
+        assert_eq!(store.relations_for(c).len(), 2);
+
+        // Removing one relation must not remove the other relation
+        // between the same source and target.
+        store.delete_relation(RelationId::from_u128(10)).unwrap();
+
+        assert!(store.has_outgoing_relation(a, b, None));
+        assert!(!store.has_outgoing_relation(a, b, Some("owns")));
+        assert!(store.has_outgoing_relation(a, b, Some("follows")));
+
+        assert!(store.has_incoming_relation(a, b, None));
+        assert!(store.has_incoming_relation(c, b, Some("owns")));
+
+        assert_eq!(store.relations_for(a).len(), 2);
+        assert_eq!(store.relations_for(b).len(), 2);
+
+        // Removing the second relation must clear only the a -> b entries.
+        store.delete_relation(RelationId::from_u128(11)).unwrap();
+
+        assert!(!store.has_outgoing_relation(a, b, None));
+        assert!(!store.has_incoming_relation(a, b, None));
+
+        // Unrelated relations must remain indexed.
+        assert!(store.has_outgoing_relation(a, c, Some("owns")));
+        assert!(store.has_outgoing_relation(c, b, Some("owns")));
+
+        assert_eq!(store.relations_for(a).len(), 1);
+        assert_eq!(store.relations_for(b).len(), 1);
+        assert_eq!(store.relations_for(c).len(), 2);
+
+        // Removing the final incoming relation allows b to be deleted.
+        store.delete_relation(RelationId::from_u128(13)).unwrap();
+
+        assert!(!store.has_incoming_relation(c, b, None));
+        assert!(store.delete_object(b).is_ok());
+    }
+
+    #[test]
     fn checks_incoming_relations_by_source_and_kind() {
         let mut store = DataStore::new();
         let source = ObjectId::from_u128(1);
@@ -374,5 +467,95 @@ mod tests {
         assert!(store.has_incoming_relation(source, target, Some("owns")));
         assert!(!store.has_incoming_relation(source, target, Some("follows")));
         assert!(!store.has_incoming_relation(target, source, None));
+    }
+
+    #[test]
+    fn relation_indexes_match_a_full_scan_of_registered_relations() {
+        let mut store = DataStore::new();
+
+        let a = ObjectId::from_u128(1);
+        let b = ObjectId::from_u128(2);
+        let c = ObjectId::from_u128(3);
+        let d = ObjectId::from_u128(4);
+
+        for id in [a, b, c, d] {
+            store.create_object(id, BTreeMap::new()).unwrap();
+        }
+
+        let relations = [
+            (10, a, b, "owns"),
+            (11, a, b, "follows"),
+            (12, b, c, "owns"),
+            (13, c, a, "references"),
+            (14, d, d, "self"),
+            (15, b, a, "owns"),
+        ];
+
+        for (id, source, target, kind) in relations {
+            store
+                .create_relation(
+                    RelationId::from_u128(id),
+                    source,
+                    target,
+                    kind.to_owned(),
+                    BTreeMap::new(),
+                )
+                .unwrap();
+        }
+
+        let object_ids = [a, b, c, d];
+        let kinds = [
+            None,
+            Some("owns"),
+            Some("follows"),
+            Some("references"),
+            Some("self"),
+            Some("missing"),
+        ];
+
+        // Compare relations_for() with a full scan.
+        for object_id in object_ids {
+            let expected: std::collections::BTreeSet<_> = store
+                .iter_relations()
+                .filter(|relation| relation.source() == object_id || relation.target() == object_id)
+                .map(crate::DataRelation::id)
+                .collect();
+
+            let actual: std::collections::BTreeSet<_> = store
+                .relations_for(object_id)
+                .into_iter()
+                .map(crate::DataRelation::id)
+                .collect();
+
+            assert_eq!(
+                actual, expected,
+                "Incorrect relation index for object {object_id}"
+            );
+        }
+
+        // Compare outgoing and incoming lookups with a full scan.
+        for source in object_ids {
+            for target in object_ids {
+                for kind in kinds {
+                    let expected = store.iter_relations().any(|relation| {
+                        relation.source() == source
+                            && relation.target() == target
+                            && kind.is_none_or(|expected_kind| relation.kind() == expected_kind)
+                    });
+
+                    assert_eq!(
+                        store.has_outgoing_relation(source, target, kind),
+                        expected,
+                        "Outgoing index mismatch: {source} -> {target}, kind={kind:?}"
+                    );
+
+                    assert_eq!(
+                        store.has_incoming_relation(source, target, kind),
+                        expected,
+                        "Incoming index mismatch: {source} -> {target}, kind={kind:?}"
+                    );
+                }
+            }
+        }
     }
 }

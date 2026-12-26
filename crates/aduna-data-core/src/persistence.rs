@@ -51,6 +51,9 @@ pub enum PersistenceError {
     InvalidRelationKind(String),
     /// The destination path has no filename.
     InvalidPath,
+
+    /// A non-finite floating-point value cannot be represented in JSON.
+    InvalidFloat,
 }
 
 impl fmt::Display for PersistenceError {
@@ -84,6 +87,8 @@ impl fmt::Display for PersistenceError {
                 write!(f, "relation {id} has an empty kind")
             }
             Self::InvalidPath => write!(f, "destination path has no filename"),
+
+            Self::InvalidFloat => write!(f, "non-finite floating-point values cannot be persisted"),
         }
     }
 }
@@ -147,6 +152,8 @@ fn parse_id(value: &str) -> Result<u128, PersistenceError> {
 }
 
 fn save(store: &DataStore, path: &Path) -> Result<(), PersistenceError> {
+    validate_store(store)?;
+
     let snapshot = StoreSnapshot {
         format: FORMAT_NAME.to_owned(),
         version: FORMAT_VERSION,
@@ -174,11 +181,43 @@ fn save(store: &DataStore, path: &Path) -> Result<(), PersistenceError> {
     write_atomically(path, &contents)
 }
 
+fn validate_value(value: &Value) -> Result<(), PersistenceError> {
+    match value {
+        Value::Float(number) if !number.is_finite() => Err(PersistenceError::InvalidFloat),
+        Value::Array(values) => {
+            for value in values {
+                validate_value(value)?;
+            }
+            Ok(())
+        }
+        Value::Map(values) => {
+            for value in values.values() {
+                validate_value(value)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn validate_store(store: &DataStore) -> Result<(), PersistenceError> {
+    for object in store.iter_objects() {
+        for value in object.fields().values() {
+            validate_value(value)?;
+        }
+    }
+
+    for relation in store.iter_relations() {
+        for value in relation.properties().values() {
+            validate_value(value)?;
+        }
+    }
+
+    Ok(())
+}
+
 fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), PersistenceError> {
-    let filename = path
-        .file_name()
-        .ok_or(PersistenceError::InvalidPath)?
-        .to_string_lossy();
+    let filename = path.file_name().ok_or(PersistenceError::InvalidPath)?;
 
     let directory = path
         .parent()
@@ -188,9 +227,14 @@ fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), PersistenceError
     // Create a unique temporary file in the destination directory.
     // Keeping both files in the same directory allows an atomic rename
     // on filesystems that support it.
+
     let (temp_path, mut file) = loop {
         let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let temp_name = format!(".{filename}.{}.{}.tmp", std::process::id(), counter);
+
+        let mut temp_name = std::ffi::OsString::from(".");
+        temp_name.push(filename);
+        temp_name.push(format!(".{}.{}.tmp", std::process::id(), counter));
+
         let temp_path = directory.join(temp_name);
 
         match OpenOptions::new()
@@ -199,7 +243,6 @@ fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), PersistenceError
             .open(&temp_path)
         {
             Ok(file) => break (temp_path, file),
-            // Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error.into()),
         }
@@ -230,6 +273,19 @@ fn load(path: &Path) -> Result<DataStore, PersistenceError> {
 
     if snapshot.version != FORMAT_VERSION {
         return Err(PersistenceError::UnsupportedVersion(snapshot.version));
+    }
+
+    // Validate all values before restoring the store.
+    for object in &snapshot.objects {
+        for value in object.fields.values() {
+            validate_value(value)?;
+        }
+    }
+
+    for relation in &snapshot.relations {
+        for value in relation.properties.values() {
+            validate_value(value)?;
+        }
     }
 
     let mut store = DataStore::new();
@@ -387,6 +443,13 @@ mod tests {
         assert_eq!(restored.relation_count(), 1);
 
         let _ = fs::remove_file(path);
+
+        assert_eq!(restored.relations_for(object_a).len(), 1);
+        assert_eq!(restored.relations_for(object_b).len(), 1);
+
+        assert!(restored.has_outgoing_relation(object_a, object_b, Some("depends_on")));
+
+        assert!(restored.has_incoming_relation(object_a, object_b, Some("depends_on")));
     }
 
     #[test]
@@ -508,6 +571,89 @@ mod tests {
             result,
             Err(PersistenceError::MissingRelationEndpoint { .. })
         ));
+
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn rejects_nan_when_saving() {
+        let path = test_path("nan");
+        let mut store = DataStore::new();
+
+        let mut fields = BTreeMap::new();
+        fields.insert("value".to_owned(), Value::Float(f64::NAN));
+
+        store.create_object(ObjectId::from_u128(1), fields).unwrap();
+
+        assert!(matches!(
+            store.save_to_file(&path),
+            Err(PersistenceError::InvalidFloat)
+        ));
+
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn rejects_infinity_when_saving() {
+        let path = test_path("infinity");
+        let mut store = DataStore::new();
+
+        let mut fields = BTreeMap::new();
+        fields.insert("value".to_owned(), Value::Float(f64::INFINITY));
+
+        store.create_object(ObjectId::from_u128(1), fields).unwrap();
+
+        assert!(matches!(
+            store.save_to_file(&path),
+            Err(PersistenceError::InvalidFloat)
+        ));
+
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn rejects_nested_non_finite_values_when_saving() {
+        let path = test_path("nested-float");
+        let mut store = DataStore::new();
+
+        let mut nested = BTreeMap::new();
+        nested.insert(
+            "measurement".to_owned(),
+            Value::Array(vec![Value::Integer(42), Value::Float(f64::NEG_INFINITY)]),
+        );
+
+        let mut fields = BTreeMap::new();
+        fields.insert("metadata".to_owned(), Value::Map(nested));
+
+        store.create_object(ObjectId::from_u128(1), fields).unwrap();
+
+        assert!(matches!(
+            store.save_to_file(&path),
+            Err(PersistenceError::InvalidFloat)
+        ));
+
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn failed_save_preserves_existing_file() {
+        let path = test_path("preserve-existing");
+        let original_contents = b"existing valid data";
+
+        fs::write(&path, original_contents).unwrap();
+
+        let mut store = DataStore::new();
+        let mut fields = BTreeMap::new();
+
+        fields.insert("value".to_owned(), Value::Float(f64::NAN));
+
+        store.create_object(ObjectId::from_u128(1), fields).unwrap();
+
+        let result = store.save_to_file(&path);
+
+        assert!(matches!(result, Err(PersistenceError::InvalidFloat)));
+
+        assert_eq!(fs::read(&path).unwrap(), original_contents);
 
         let _ = fs::remove_file(path);
     }

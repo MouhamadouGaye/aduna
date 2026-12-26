@@ -260,3 +260,83 @@ fn value_type_rank(value: &Value) -> u8 {
         Value::Map(_) => 6,
     }
 }
+
+#[cfg(test)]
+mod comparator_tests {
+    use std::cmp::Ordering;
+
+    use aduna_data_core::Value;
+
+    use super::compare_sort_values;
+
+    fn sample_values() -> Vec<Value> {
+        let mut map = std::collections::BTreeMap::new();
+        map.insert("score".to_owned(), Value::Integer(10));
+
+        vec![
+            Value::Null,
+            Value::Boolean(false),
+            Value::Boolean(true),
+            Value::Integer(i64::MIN),
+            Value::Integer(-1),
+            Value::Integer(0),
+            Value::Integer(1),
+            Value::Integer(i64::MAX),
+            Value::Float(f64::NEG_INFINITY),
+            Value::Float(-1.5),
+            Value::Float(-0.0),
+            Value::Float(0.0),
+            Value::Float(1.5),
+            Value::Float(f64::INFINITY),
+            Value::Float(f64::NAN),
+            Value::Text("alpha".to_owned()),
+            Value::Text("beta".to_owned()),
+            Value::Bytes(vec![1, 2]),
+            Value::Array(vec![
+                Value::Integer(1),
+                Value::Array(vec![Value::Boolean(true)]),
+            ]),
+            Value::Map(map),
+        ]
+    }
+
+    #[test]
+    fn comparator_is_reflexive() {
+        for value in sample_values() {
+            assert_eq!(compare_sort_values(&value, &value), Ordering::Equal);
+        }
+    }
+
+    #[test]
+    fn comparator_is_symmetric() {
+        let values = sample_values();
+
+        for left in &values {
+            for right in &values {
+                let forward = compare_sort_values(left, right);
+                let reverse = compare_sort_values(right, left);
+
+                assert_eq!(forward, reverse.reverse(), "Comparison is not symmetric");
+            }
+        }
+    }
+
+    #[test]
+    fn comparator_is_transitive() {
+        let values = sample_values();
+
+        for a in &values {
+            for b in &values {
+                for c in &values {
+                    let ab = compare_sort_values(a, b);
+                    let bc = compare_sort_values(b, c);
+                    let ac = compare_sort_values(a, c);
+
+                    if ab != Ordering::Greater && bc != Ordering::Greater {
+                        assert_ne!(ac, Ordering::Greater, "Comparator is not transitive");
+                    }
+                }
+            }
+        }
+    }
+}
